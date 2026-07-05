@@ -1,0 +1,9 @@
+name: toy2d
+root: data/toy2d
+dataset_type: gaussian_mixture  # gaussian_mixture, moons, swiss_roll, checkerboard
+n_samples: 10000
+channels: 2
+batch_size: 512
+num_workers: 0
+pin_memory: false
+drop_last: true

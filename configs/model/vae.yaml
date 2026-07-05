@@ -1,0 +1,18 @@
+name: vae
+model_type: vae
+architecture: conv  # mlp or conv
+
+# Architecture
+in_channels: ${dataset.channels}
+base_channels: 64
+latent_dim: 128
+num_layers: 3
+
+# VAE-specific
+beta: 1.0
+kl_annealing: false
+kl_anneal_steps: 10000
+free_bits: 0.0
+
+# Training
+learning_rate: 0.001

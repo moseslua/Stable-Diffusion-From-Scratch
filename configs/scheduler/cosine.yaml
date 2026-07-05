@@ -1,0 +1,5 @@
+name: cosine
+schedule_type: cosine
+num_train_timesteps: 1000
+s: 0.008  # offset for numerical stability
+clip_sample: true

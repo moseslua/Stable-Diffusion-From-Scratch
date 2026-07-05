@@ -1,0 +1,27 @@
+name: single_gpu
+max_steps: 500000
+max_epochs: null
+gradient_accumulation_steps: 1
+gradient_clip_norm: 1.0
+mixed_precision: true
+
+# Logging
+log_every_n_steps: 100
+validate_every_n_steps: 5000
+sample_every_n_steps: 5000
+checkpoint_every_n_steps: 10000
+
+# Resume
+resume: auto  # auto, false, or path to checkpoint
+
+# EMA
+ema:
+  enabled: true
+  decay: 0.9999
+  update_every: 1
+
+# Callbacks
+callbacks:
+  - checkpoint
+  - ema
+  - sample

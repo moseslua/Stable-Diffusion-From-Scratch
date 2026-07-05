@@ -1,0 +1,6 @@
+name: ddim
+sampler_type: ddim
+num_steps: 50
+eta: 0.0  # 0.0 = deterministic DDIM
+clip_sample: true
+save_intermediates: false

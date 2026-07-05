@@ -1,0 +1,16 @@
+name: ae
+model_type: autoencoder
+architecture: conv  # mlp or conv
+
+# MLP settings (for toy2d)
+mlp_hidden_dims: [128, 64]
+latent_dim: 2
+
+# Conv settings (for images)
+in_channels: ${dataset.channels}
+base_channels: 64
+latent_channels: 128
+num_layers: 3
+
+# Training
+learning_rate: 0.001

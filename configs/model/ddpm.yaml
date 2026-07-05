@@ -1,0 +1,25 @@
+name: ddpm
+model_type: ddpm
+
+# UNet architecture
+in_channels: ${dataset.channels}
+out_channels: ${dataset.channels}
+base_channels: 128
+channel_mults: [1, 2, 2, 4]
+num_res_blocks: 2
+attention_resolutions: [16]
+dropout: 0.1
+num_groups: 32
+
+# Diffusion settings
+num_train_timesteps: 1000
+beta_schedule: linear
+prediction_type: epsilon  # epsilon, x0, v
+variance_type: fixed_small
+
+# Conditioning
+class_conditioning: false
+num_classes: null
+
+# Training
+learning_rate: 0.0002

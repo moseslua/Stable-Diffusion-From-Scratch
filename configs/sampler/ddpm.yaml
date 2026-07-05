@@ -1,0 +1,6 @@
+name: ddpm
+sampler_type: ddpm
+num_steps: 1000
+eta: 1.0  # 1.0 = full noise (DDPM), 0.0 = deterministic
+clip_sample: true
+save_intermediates: false

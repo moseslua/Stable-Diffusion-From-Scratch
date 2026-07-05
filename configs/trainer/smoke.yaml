@@ -1,0 +1,19 @@
+name: smoke
+max_steps: 10
+max_epochs: null
+gradient_accumulation_steps: 1
+gradient_clip_norm: 1.0
+mixed_precision: false
+
+log_every_n_steps: 1
+validate_every_n_steps: 10
+sample_every_n_steps: 10
+checkpoint_every_n_steps: 10
+
+resume: false
+
+ema:
+  enabled: false
+
+callbacks:
+  - checkpoint
