@@ -5,7 +5,8 @@ defaults:
   - optimizer: adamw
   - trainer: single_gpu
   - sampler: ddpm
-  - logger: tensorboard
+  - scheduler: linear
+  - logger: file
   - _self_
 
 project:

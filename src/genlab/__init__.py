@@ -29,6 +29,8 @@ for _module_name in (
     "genlab.losses.reconstruction",
     "genlab.losses.vae_loss",
     "genlab.losses.diffusion_loss",
+    "genlab.metrics",
+    "genlab.reporting",
     "genlab.schedulers.noise_scheduler",
     "genlab.samplers.ddpm_sampler",
     "genlab.trainers.base_trainer",

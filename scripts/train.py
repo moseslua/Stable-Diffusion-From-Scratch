@@ -22,7 +22,7 @@ from genlab.registries import (
     MODEL_REGISTRY,
     TRAINER_REGISTRY,
 )
-from genlab.utils import get_git_info, save_config, set_seed
+from genlab.utils import get_git_info, save_config, set_seed, setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +60,60 @@ def _loss_config(cfg: DictConfig) -> tuple[str, dict]:
     return loss_name, _config_kwargs(loss_cfg, "name")
 
 
+def _apply_scheduler_config(cfg: DictConfig, model_kwargs: dict) -> None:
+    if "scheduler" not in cfg:
+        return
+    model_type = cfg.model.get("model_type", cfg.model.name)
+    if model_type != "ddpm":
+        return
+
+    scheduler_cfg = cfg.scheduler
+    schedule_type = scheduler_cfg.get("schedule_type", scheduler_cfg.get("name"))
+    if schedule_type is not None:
+        model_kwargs["beta_schedule"] = schedule_type
+    if "num_train_timesteps" in scheduler_cfg:
+        model_kwargs["num_train_timesteps"] = scheduler_cfg.num_train_timesteps
+    if "beta_start" in scheduler_cfg:
+        model_kwargs["beta_start"] = scheduler_cfg.beta_start
+    if "beta_end" in scheduler_cfg:
+        model_kwargs["beta_end"] = scheduler_cfg.beta_end
+    if "s" in scheduler_cfg:
+        model_kwargs["schedule_offset"] = scheduler_cfg.s
+    if "clip_sample" in scheduler_cfg:
+        model_kwargs["clip_sample"] = scheduler_cfg.clip_sample
+
+
+def _trainer_kwargs(cfg: DictConfig) -> dict:
+    trainer_kwargs = _config_kwargs(cfg.trainer, "name", "callbacks", "ema", "checkpoint", "sample")
+    precision = cfg.runtime.get("precision", "fp32")
+    if precision == "fp32":
+        trainer_kwargs["mixed_precision"] = False
+    elif precision in {"fp16-mixed", "bf16-mixed"}:
+        trainer_kwargs["mixed_precision"] = True
+    else:
+        raise ValueError(
+            "runtime.precision must be one of: fp32, fp16-mixed, bf16-mixed; "
+            f"got {precision!r}"
+        )
+    trainer_kwargs["precision"] = precision
+    return trainer_kwargs
+
+
+def _callback_config(cfg: DictConfig, callback_name: str) -> dict:
+    if callback_name == "ema" and "ema" in cfg.trainer:
+        return dict(cfg.trainer.ema)
+    if callback_name == "checkpoint" and "checkpoint" in cfg.trainer:
+        callback_cfg = dict(cfg.trainer.checkpoint)
+        if "checkpoint_every_n_steps" in cfg.trainer:
+            callback_cfg.setdefault("save_every_n_steps", cfg.trainer.checkpoint_every_n_steps)
+        return callback_cfg
+    if callback_name == "checkpoint" and "checkpoint_every_n_steps" in cfg.trainer:
+        return {"save_every_n_steps": cfg.trainer.checkpoint_every_n_steps}
+    if callback_name == "sample" and "sample" in cfg.trainer:
+        return dict(cfg.trainer.sample)
+    return {}
+
+
 @hydra.main(config_path="../configs", config_name="config", version_base=None)
 def main(cfg: DictConfig):
     """Main training function.
@@ -70,6 +124,33 @@ def main(cfg: DictConfig):
     Raises:
         ValueError: If required configuration sections are missing
     """
+    if cfg.runtime.get("precision", "fp32") not in {"fp32", "fp16-mixed", "bf16-mixed"}:
+        raise ValueError(
+            "runtime.precision must be one of: fp32, fp16-mixed, bf16-mixed; "
+            f"got {cfg.runtime.precision!r}"
+        )
+
+    if "scheduler" in cfg:
+        model_type = cfg.model.get("model_type", cfg.model.name)
+        if model_type == "ddpm":
+            schedule_type = cfg.scheduler.get("schedule_type", cfg.scheduler.get("name"))
+            if schedule_type is not None:
+                cfg.model.beta_schedule = schedule_type
+            if "num_train_timesteps" in cfg.scheduler:
+                cfg.model.num_train_timesteps = cfg.scheduler.num_train_timesteps
+            if "beta_start" in cfg.scheduler:
+                cfg.model.beta_start = cfg.scheduler.beta_start
+            if "beta_end" in cfg.scheduler:
+                cfg.model.beta_end = cfg.scheduler.beta_end
+            if "s" in cfg.scheduler:
+                cfg.model.schedule_offset = cfg.scheduler.s
+            if "clip_sample" in cfg.scheduler:
+                cfg.model.clip_sample = cfg.scheduler.clip_sample
+
+    precision = cfg.runtime.get("precision", "fp32")
+    cfg.trainer.precision = precision
+    cfg.trainer.mixed_precision = precision in {"fp16-mixed", "bf16-mixed"}
+
     # Validate configuration
     required_sections = ["project", "runtime", "dataset", "model", "optimizer", "trainer"]
     for section in required_sections:
@@ -85,6 +166,10 @@ def main(cfg: DictConfig):
     if "name" not in cfg.model:
         raise ValueError("Model config must have 'name' field")
 
+    # Setup output directory
+    output_dir = Path.cwd()
+    setup_logging(output_dir)
+
     # Print config
     logger.info("Configuration:")
     logger.info(OmegaConf.to_yaml(cfg))
@@ -92,8 +177,6 @@ def main(cfg: DictConfig):
     # Set seed
     set_seed(cfg.project.seed, cfg.runtime.deterministic)
 
-    # Setup output directory
-    output_dir = Path.cwd()
     logger.info(f"Output directory: {output_dir}")
 
     # Save configuration
@@ -137,6 +220,7 @@ def main(cfg: DictConfig):
         "free_bits",
         "class_conditioning",
     )
+    _apply_scheduler_config(cfg, model_kwargs)
 
     # Add dataset-specific info
     if hasattr(dataset_module, "image_shape"):
@@ -169,18 +253,14 @@ def main(cfg: DictConfig):
             if callback_name in CALLBACK_REGISTRY:
                 callback_cls = CALLBACK_REGISTRY.get(callback_name)
 
-                # Get callback config
-                callback_cfg = {}
-                if callback_name == "ema" and "ema" in cfg.trainer:
-                    callback_cfg = dict(cfg.trainer.ema)
-
+                callback_cfg = _callback_config(cfg, callback_name)
                 callback = callback_cls(**callback_cfg)
                 callbacks.append(callback)
                 logger.info(f"Added callback: {callback_name}")
 
     # Create trainer
     logger.info("Creating trainer")
-    trainer_kwargs = _config_kwargs(cfg.trainer, "name", "callbacks", "ema")
+    trainer_kwargs = _trainer_kwargs(cfg)
 
     trainer = TRAINER_REGISTRY.get("base")(
         model=model,
@@ -190,6 +270,7 @@ def main(cfg: DictConfig):
         val_dataloader=val_dataloader,
         device=device,
         output_dir=output_dir,
+        metrics_path=output_dir / "metrics.jsonl",
         callbacks=callbacks,
         config=OmegaConf.to_container(cfg, resolve=True),
         **trainer_kwargs,

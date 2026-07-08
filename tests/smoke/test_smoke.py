@@ -220,7 +220,15 @@ def test_sample_script_writes_image_grid():
         },
         "dataset": {"channels": 1, "image_size": 28},
     }
-    model = Autoencoder(**config["model"])
+    model = Autoencoder(
+        name="ae",
+        architecture="conv",
+        in_channels=1,
+        base_channels=16,
+        latent_channels=32,
+        num_layers=3,
+        image_size=28,
+    )
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmp_path = Path(tmpdir)

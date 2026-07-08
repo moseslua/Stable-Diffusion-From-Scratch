@@ -235,6 +235,54 @@ samples = model.sample(
 
 ---
 
+## Metrics and Reporting API
+
+### Image Directory Metrics
+
+```python
+from pathlib import Path
+
+from genlab.metrics import evaluate_image_directories
+
+metrics = evaluate_image_directories(
+    Path("outputs/run/samples"),
+    Path("data/reference_subset"),
+    ["psnr", "ssim"],
+)
+```
+
+Supported metrics in this version:
+- `psnr`: Peak signal-to-noise ratio
+- `ssim`: Structural similarity
+
+FID, Inception Score, LPIPS, and precision/recall are roadmap metrics until their feature backends are implemented.
+
+### Markdown Reports
+
+```python
+from pathlib import Path
+
+from genlab.reporting import write_report
+
+write_report(Path("outputs/run/metrics.json"), Path("outputs/run/report.md"))
+```
+
+The CLI equivalents are:
+
+```bash
+python scripts/evaluate.py \
+    --samples outputs/run/samples \
+    --reference data/reference_subset \
+    --metrics psnr,ssim \
+    --output outputs/run/metrics.json
+
+python scripts/report.py \
+    --metrics outputs/run/metrics.json \
+    --output outputs/run/report.md
+```
+
+---
+
 ## Loss API
 
 ### Reconstruction Loss
@@ -375,6 +423,9 @@ samples = sampler.sample(
 
 ```python
 from genlab.trainers import BaseTrainer
+from genlab.callbacks import CheckpointCallback
+
+checkpoint_cb = CheckpointCallback(save_every_n_steps=10000)
 
 trainer = BaseTrainer(
     model=model,
@@ -390,7 +441,6 @@ trainer = BaseTrainer(
     mixed_precision=True,
     log_every_n_steps=100,
     validate_every_n_steps=5000,
-    checkpoint_every_n_steps=10000,
     output_dir=Path("outputs"),
     callbacks=[checkpoint_cb, ema_cb],
 )
@@ -425,7 +475,7 @@ callback = CheckpointCallback(
     save_every_n_steps=10000,
     save_last=True,
     save_best=True,
-    monitor="loss",
+    monitor="train/loss",
     mode="min",
 )
 ```

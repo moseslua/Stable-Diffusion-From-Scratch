@@ -11,7 +11,7 @@ The generative models framework is built around a modular, registry-based archit
 All major components are registered in global registries for dynamic instantiation:
 
 - `DATASET_REGISTRY`: Dataset modules (MNIST, CIFAR-10, Toy2D)
-- `MODEL_REGISTRY`: Model architectures (AE, VAE, GAN, DDPM, etc.)
+- `MODEL_REGISTRY`: Model architectures (AE, DAE, Sparse AE, VAE, BetaVAE, ConditionalVAE, UNet, DDPM)
 - `LOSS_REGISTRY`: Loss functions (Reconstruction, ELBO, Diffusion, etc.)
 - `OPTIMIZER_REGISTRY`: Optimizers (Adam, AdamW, etc.)
 - `SCHEDULER_REGISTRY`: Learning rate schedulers
@@ -74,6 +74,9 @@ All models implement a common interface:
 - `DDPM`: Full diffusion model with UNet
 - Supports epsilon, x0, and v prediction types
 - Multiple noise schedules: linear, cosine, quadratic, sigmoid
+
+#### Roadmap Families
+- GAN, score-matching, SDE, and flow-matching model families are not implemented in this version.
 
 ### 4. Training Loop
 
@@ -144,6 +147,24 @@ from genlab.samplers import DDIMSampler
 sampler = DDIMSampler(noise_scheduler, num_steps=50)
 samples = sampler.sample(model, x_T)
 ```
+
+### 8. Evaluation and Reporting
+
+The implemented evaluation surface compares generated image directories against reference image directories matched by filename.
+
+```bash
+python scripts/evaluate.py \
+    --samples outputs/run/samples \
+    --reference data/reference_subset \
+    --metrics psnr,ssim \
+    --output outputs/run/metrics.json
+
+python scripts/report.py \
+    --metrics outputs/run/metrics.json \
+    --output outputs/run/report.md
+```
+
+FID, Inception Score, LPIPS, and precision/recall are roadmap metrics until their feature backends are implemented.
 
 ## Configuration System
 

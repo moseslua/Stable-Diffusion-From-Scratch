@@ -32,3 +32,7 @@ def test_train_cli_runs_tiny_toy2d_smoke(tmp_path: Path):
 
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "config.yaml").exists()
+    assert (tmp_path / "train.log").exists()
+    assert (tmp_path / "metrics.jsonl").exists()
+    assert (tmp_path / "checkpoints" / "last.pt").exists()
+    assert (tmp_path / "checkpoints" / "best.pt").exists()

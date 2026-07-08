@@ -23,11 +23,13 @@ pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
 pip install -e .
 ```
 
-### Apple Silicon (MLX)
+### Apple Silicon (MLX Roadmap)
 
 ```bash
 pip install -e . -r requirements/mlx.txt
 ```
+
+The current training code uses PyTorch. MLX support is packaged as an optional dependency target but is not a runtime backend in this version.
 
 ## Quick Training Examples
 
@@ -92,14 +94,15 @@ Training creates a timestamped output directory:
 outputs/runs/YYYY-MM-DD/HH-MM-SS_experiment_name/
 ├── config.yaml              # Resolved configuration
 ├── train.log               # Training logs
+├── metrics.jsonl           # JSONL training metrics
 ├── checkpoints/            # Model checkpoints
 │   ├── checkpoint_10000.pt
-│   ├── checkpoint_20000.pt
-│   └── latest.pt
-├── samples/                # Generated samples
-│   ├── samples_step_05000.png
-│   └── samples_step_10000.png
-└── tensorboard/            # TensorBoard logs
+│   ├── best.pt
+│   ├── latest.pt
+│   └── last.pt
+└── samples/                # Generated samples when sample callbacks run
+    ├── samples_step_05000.png
+    └── samples_step_10000.png
 ```
 
 ## Common Tasks
@@ -107,7 +110,7 @@ outputs/runs/YYYY-MM-DD/HH-MM-SS_experiment_name/
 ### Resume Training
 
 ```bash
-# Automatically resume from latest checkpoint
+# Automatically resume from the newest latest.pt, last.pt, best.pt, or numbered checkpoint
 python scripts/train.py \
     model=ddpm \
     dataset=mnist \
@@ -272,10 +275,17 @@ python scripts/train.py model=ddpm dataset=mnist trainer.max_steps=100000
 # 4. Generate samples
 python scripts/sample.py --checkpoint outputs/.../latest.pt --num_samples 64
 
-# 5. Evaluate
-python scripts/evaluate.py --checkpoint outputs/.../latest.pt --metrics fid,is
+# 5. Evaluate generated images against references
+python scripts/evaluate.py \
+    --samples outputs/.../samples \
+    --reference data/reference_subset \
+    --metrics psnr,ssim \
+    --output outputs/.../metrics.json
 
-# 6. Scale up to CIFAR-10
+# 6. Generate a report
+python scripts/report.py --metrics outputs/.../metrics.json --output outputs/.../report.md
+
+# 7. Scale up to CIFAR-10
 python scripts/train.py model=ddpm dataset=cifar10 trainer.max_steps=500000
 ```
 

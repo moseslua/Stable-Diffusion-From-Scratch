@@ -29,6 +29,10 @@ class DDPM(nn.Module):
         prediction_type: str = "epsilon",  # epsilon, x0, v
         variance_type: str = "fixed_small",
         beta_schedule: str = "linear",
+        beta_start: float = 0.0001,
+        beta_end: float = 0.02,
+        schedule_offset: float = 0.008,
+        clip_sample: bool = True,
         **kwargs,
     ):
         super().__init__()
@@ -36,6 +40,7 @@ class DDPM(nn.Module):
         self.variance_type = variance_type
         self.num_train_timesteps = num_train_timesteps
         self.image_size = image_size
+        self.clip_sample = clip_sample
         self.model_type = "ddpm"
         channel_mults = channel_mults or [1, 2, 2, 4]
         attention_resolutions = attention_resolutions or [16]
@@ -55,11 +60,22 @@ class DDPM(nn.Module):
 
         # Noise scheduler
         if beta_schedule == "linear":
-            self.noise_scheduler: BaseNoiseScheduler = LinearSchedule(num_train_timesteps)
-        else:
+            self.noise_scheduler: BaseNoiseScheduler = LinearSchedule(
+                num_train_timesteps,
+                beta_start=beta_start,
+                beta_end=beta_end,
+                clip_sample=clip_sample,
+            )
+        elif beta_schedule == "cosine":
             from genlab.schedulers.noise_scheduler import CosineSchedule
 
-            self.noise_scheduler = CosineSchedule(num_train_timesteps)
+            self.noise_scheduler = CosineSchedule(
+                num_train_timesteps,
+                s=schedule_offset,
+                clip_sample=clip_sample,
+            )
+        else:
+            raise ValueError(f"Unknown beta schedule: {beta_schedule}")
 
     def predict_noise_from_x0(self, x_t: Tensor, x_0: Tensor, t: Tensor) -> Tensor:
         """Convert x0 prediction to noise prediction.

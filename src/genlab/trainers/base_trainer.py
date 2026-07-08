@@ -1,5 +1,6 @@
 """Base trainer for all models."""
 
+import json
 import logging
 from pathlib import Path
 from typing import Any, cast
@@ -11,9 +12,15 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from genlab.registries import TRAINER_REGISTRY
-from genlab.utils.checkpoint import load_checkpoint, save_checkpoint
+from genlab.utils.checkpoint import load_checkpoint
 
 logger = logging.getLogger(__name__)
+
+
+def _notify_checkpoint_load(callbacks: list, trainer: Any, metadata: dict[str, Any]) -> None:
+    for callback in callbacks:
+        if hook := getattr(callback, "on_checkpoint_load", None):
+            hook(trainer, metadata)
 
 
 @TRAINER_REGISTRY.register("base")
@@ -36,11 +43,12 @@ class BaseTrainer:
         log_every_n_steps: int = 100,
         validate_every_n_steps: int = 5000,
         sample_every_n_steps: int = 5000,
-        checkpoint_every_n_steps: int = 10000,
         output_dir: Path = Path("outputs"),
         resume: str = "auto",
         callbacks: list | None = None,
         config: dict[str, Any] | None = None,
+        metrics_path: Path | None = None,
+        precision: str = "fp32",
         **kwargs,
     ):
         self.model = model.to(device)
@@ -49,20 +57,23 @@ class BaseTrainer:
         self.train_dataloader = train_dataloader
         self.val_dataloader = val_dataloader
         self.device = device
+        self.device_type = torch.device(device).type
 
         self.max_steps = max_steps
         self.max_epochs = max_epochs
         self.gradient_accumulation_steps = gradient_accumulation_steps
         self.gradient_clip_norm = gradient_clip_norm
         self.mixed_precision = mixed_precision
+        self.precision = precision
 
         self.log_every_n_steps = log_every_n_steps
         self.validate_every_n_steps = validate_every_n_steps
         self.sample_every_n_steps = sample_every_n_steps
-        self.checkpoint_every_n_steps = checkpoint_every_n_steps
 
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.metrics_path = Path(metrics_path) if metrics_path is not None else self.output_dir / "metrics.jsonl"
+        self.latest_metrics: dict[str, float] = {}
 
         self.callbacks = callbacks or []
         self.config = config
@@ -70,7 +81,7 @@ class BaseTrainer:
         self.current_epoch = 0
 
         # Mixed precision scaler
-        self.scaler = torch.cuda.amp.GradScaler() if mixed_precision else None
+        self.scaler = torch.amp.GradScaler("cuda", enabled=self.device_type == "cuda") if mixed_precision else None
 
         # Metrics storage
         self.train_metrics: dict[str, list[float]] = {}
@@ -86,10 +97,11 @@ class BaseTrainer:
             # Look for latest checkpoint
             checkpoint_dir = self.output_dir / "checkpoints"
             if checkpoint_dir.exists():
-                checkpoints = list(checkpoint_dir.glob("checkpoint_*.pt"))
+                checkpoints = [checkpoint_dir / name for name in ("latest.pt", "last.pt", "best.pt")]
+                checkpoints = [path for path in checkpoints if path.exists()]
+                checkpoints.extend(checkpoint_dir.glob("checkpoint_*.pt"))
                 if checkpoints:
-                    latest_checkpoint = max(checkpoints, key=lambda p: p.stat().st_mtime)
-                    self._load_checkpoint(latest_checkpoint)
+                    self._load_checkpoint(max(checkpoints, key=lambda p: p.stat().st_mtime))
         elif resume != "false":
             # Load specific checkpoint
             self._load_checkpoint(Path(resume))
@@ -105,6 +117,7 @@ class BaseTrainer:
         )
         self.global_step = metadata.get("step", 0)
         self.current_epoch = metadata.get("epoch", 0)
+        _notify_checkpoint_load(self.callbacks, self, metadata)
         logger.info(f"Resumed from step {self.global_step}, epoch {self.current_epoch}")
 
     def train(self):
@@ -176,10 +189,6 @@ class BaseTrainer:
             if self.val_dataloader and self.global_step % self.validate_every_n_steps == 0:
                 self._validate()
 
-            # Checkpoint
-            if self.global_step % self.checkpoint_every_n_steps == 0:
-                self._save_checkpoint()
-
             # Callback: on_batch_end
             for callback in self.callbacks:
                 if hasattr(callback, "on_batch_end"):
@@ -209,16 +218,13 @@ class BaseTrainer:
             scaler = self.scaler
             if scaler is None:
                 raise RuntimeError("Mixed precision requires an initialized GradScaler")
-            with torch.cuda.amp.autocast():
+            autocast_dtype = torch.float16 if self.precision == "fp16-mixed" else torch.bfloat16
+            with torch.autocast(device_type=self.device_type, dtype=autocast_dtype):
                 model_output = self.model(batch)
-                loss_dict = cast(
-                    dict[str, torch.Tensor], self.loss_fn(model_output, batch, self.global_step)
-                )
+                loss_dict = cast(dict[str, torch.Tensor], self.loss_fn(model_output, batch, self.global_step))
         else:
             model_output = self.model(batch)
-            loss_dict = cast(
-                dict[str, torch.Tensor], self.loss_fn(model_output, batch, self.global_step)
-            )
+            loss_dict = cast(dict[str, torch.Tensor], self.loss_fn(model_output, batch, self.global_step))
 
         loss = loss_dict["loss"]
 
@@ -273,33 +279,6 @@ class BaseTrainer:
 
         self.model.train()
 
-    def _save_checkpoint(self):
-        """Save checkpoint."""
-        checkpoint_dir = self.output_dir / "checkpoints"
-        checkpoint_dir.mkdir(exist_ok=True)
-
-        checkpoint_path = checkpoint_dir / f"checkpoint_{self.global_step:08d}.pt"
-
-        save_checkpoint(
-            checkpoint_path,
-            self.model,
-            self.optimizer,
-            step=self.global_step,
-            epoch=self.current_epoch,
-            config=self.config,
-        )
-
-        # Also save as latest
-        latest_path = checkpoint_dir / "latest.pt"
-        save_checkpoint(
-            latest_path,
-            self.model,
-            self.optimizer,
-            step=self.global_step,
-            epoch=self.current_epoch,
-            config=self.config,
-        )
-
     def _log_metrics(self, metrics: dict[str, torch.Tensor], prefix: str):
         """Log metrics."""
         for key, value in metrics.items():
@@ -312,6 +291,19 @@ class BaseTrainer:
             if metric_name not in self.train_metrics:
                 self.train_metrics[metric_name] = []
             self.train_metrics[metric_name].append(metric_value)
+            self.latest_metrics[metric_name] = metric_value
+        self._write_metrics(prefix)
+
+    def _write_metrics(self, prefix: str) -> None:
+        record = {
+            "step": self.global_step,
+            "epoch": self.current_epoch,
+            "prefix": prefix,
+            "metrics": dict(self.latest_metrics),
+        }
+        self.metrics_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.metrics_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
 
     def _batch_to_device(self, batch):
         """Move batch to device."""

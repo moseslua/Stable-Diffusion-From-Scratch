@@ -19,6 +19,7 @@ def test_ema_callback_updates_parameters_without_aliasing():
     callback.on_train_start(trainer)
 
     assert callback.ema_model is not None
+    assert isinstance(callback.ema_model, torch.nn.Linear)
     ema_weight = callback.ema_model.weight
 
     with torch.no_grad():
@@ -41,8 +42,15 @@ def test_ema_callback_tracks_batchnorm_buffers():
     callback.on_batch_end(trainer, {"image": torch.randn(1, 1, 8, 8)}, step=0)
 
     assert callback.ema_model is not None
+    assert isinstance(callback.ema_model, torch.nn.Sequential)
     live_bn = model[1]
     ema_bn = callback.ema_model[1]
+    assert isinstance(live_bn, torch.nn.BatchNorm2d)
+    assert isinstance(ema_bn, torch.nn.BatchNorm2d)
+    assert live_bn.running_mean is not None
+    assert live_bn.num_batches_tracked is not None
+    assert ema_bn.running_mean is not None
+    assert ema_bn.num_batches_tracked is not None
     assert not torch.allclose(ema_bn.running_mean, torch.zeros_like(ema_bn.running_mean))
     assert torch.allclose(ema_bn.running_mean, live_bn.running_mean * 0.5)
     assert torch.equal(ema_bn.num_batches_tracked, live_bn.num_batches_tracked)

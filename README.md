@@ -1,27 +1,27 @@
 # Generative Models from First Principles
 
-A research-grade generative modeling framework that builds from autoencoders to variational autoencoders, GANs, score matching, diffusion models, SDEs, flow matching, and conditional generation—all under one unified, reproducible system.
+A research-grade generative modeling framework currently covering autoencoders, variational autoencoders, diffusion training/sampling, checkpointed training, image-directory evaluation, and reporting. GANs, score matching, SDEs, flow matching, and broader conditioning are roadmap areas rather than completed implementations.
 
-## 🎯 Project Goals
+## Project Goals
 
 This is not "implement DDPM." This is a miniature research framework for generative modeling: part educational lab, part reproducibility engine, part benchmark suite, and part extensible systems project.
 
 **Core principle:** Every model family shares the same infrastructure—datasets, configs, trainers, metrics, logging, checkpointing, sampling, visualization, evaluation, and reporting.
 
-## 🏗️ Architecture
+## Architecture
 
 The framework is organized around clean abstractions:
 
-- **Datasets**: Toy 2D, MNIST, CIFAR-10, CelebA with normalization and transforms
-- **Models**: AE, DAE, VAE, β-VAE, DCGAN, WGAN-GP, DDPM, DDIM, Score Models, Flow Matching
-- **Losses**: Reconstruction, ELBO, adversarial, score matching, diffusion, flow matching
+- **Datasets**: Toy 2D, MNIST, CIFAR-10 with normalization and transforms
+- **Models**: AE, DAE, Sparse AE, VAE, β-VAE, Conditional VAE, DDPM, UNet
+- **Losses**: Reconstruction, ELBO, diffusion
 - **Schedulers**: Optimization schedules and generative noise schedules
-- **Samplers**: DDPM, DDIM, Euler, Heun, DPM-Solver, SDE samplers
-- **Trainers**: Single-GPU, multi-GPU, mixed precision, gradient accumulation
-- **Metrics**: FID, IS, LPIPS, PSNR, SSIM, precision/recall
-- **Callbacks**: Checkpointing, EMA, sample generation, profiling
+- **Samplers**: DDPM and DDIM
+- **Trainers**: Single-process CPU/GPU training, mixed precision, gradient accumulation
+- **Metrics**: PSNR and SSIM for generated/reference image directories
+- **Callbacks**: Checkpointing, EMA, sample generation
 
-## 🚀 Quick Start
+## Quick Start
 
 ### Installation
 
@@ -35,7 +35,7 @@ make install-dev
 # CUDA installation
 make install-cuda
 
-# Apple Silicon MLX installation
+# Apple Silicon MLX optional dependency target; runtime backend is roadmap
 make install-mlx
 ```
 
@@ -49,7 +49,7 @@ python scripts/train.py model=ae dataset=mnist
 python scripts/train.py model=vae dataset=mnist model.latent_dim=32
 
 # Train DDPM on CIFAR-10 with cosine schedule
-python scripts/train.py model=ddpm dataset=cifar10 model.beta_schedule=cosine
+python scripts/train.py model=ddpm dataset=cifar10 scheduler=cosine
 
 # Train with custom config overrides
 python scripts/train.py model=ddpm dataset=cifar10 \
@@ -78,32 +78,39 @@ python scripts/sample.py \
 ### Evaluation
 
 ```bash
-# Evaluate with FID and Inception Score
+# Evaluate generated images against references with PSNR and SSIM
 python scripts/evaluate.py \
-    experiment=outputs/runs/ddpm_cifar10_baseline \
-    metrics=[fid,is] \
-    num_samples=50000
+    --samples outputs/runs/ddpm_cifar10_baseline/samples \
+    --reference data/cifar10_reference_subset \
+    --metrics psnr,ssim \
+    --output outputs/runs/ddpm_cifar10_baseline/metrics.json
 
-# Generate report for experiment group
+# Generate a Markdown report from metrics JSON
 python scripts/report.py \
-    experiment_group=diffusion_noise_schedule_ablation
+    --metrics outputs/runs/ddpm_cifar10_baseline/metrics.json \
+    --output outputs/runs/ddpm_cifar10_baseline/report.md
 ```
 
-## 📊 Model Families
+## Model Families
 
 ### Phase 1: Autoencoders
+
 - Vanilla Autoencoder
 - Denoising Autoencoder (DAE)
 - Sparse Autoencoder (L1 and KL sparsity)
 - Convolutional Autoencoder
 
 ### Phase 2: Variational Autoencoders
+
 - Vanilla VAE with ELBO
 - β-VAE for disentanglement
 - Conditional VAE
 - KL annealing and free bits
 
 ### Phase 3: GANs
+
+Roadmap; not implemented in this version.
+
 - DCGAN
 - Wasserstein GAN (WGAN)
 - WGAN with Gradient Penalty (WGAN-GP)
@@ -111,12 +118,16 @@ python scripts/report.py \
 - Conditional GAN
 
 ### Phase 4: Score Matching
+
+Roadmap; not implemented in this version.
+
 - Denoising Score Matching (DSM)
 - Multi-noise-level score networks
 - 2D score field visualization
 - Langevin dynamics sampling
 
 ### Phase 5: Diffusion Models
+
 - DDPM (ε, x₀, and v prediction)
 - DDIM sampling
 - Multiple noise schedules (linear, cosine, quadratic, sigmoid)
@@ -124,6 +135,9 @@ python scripts/report.py \
 - EMA training
 
 ### Phase 6: Stochastic Differential Equations
+
+Roadmap; not implemented in this version.
+
 - Variance-Preserving (VP) SDE
 - Variance-Exploding (VE) SDE
 - Reverse-time SDE sampler
@@ -131,12 +145,18 @@ python scripts/report.py \
 - Multiple numerical solvers (Euler-Maruyama, RK4, Heun)
 
 ### Phase 7: Flow Matching
+
+Roadmap; not implemented in this version.
+
 - Rectified Flow
 - Conditional Flow Matching
 - Velocity field learning
 - ODE-based generation
 
 ### Phase 8: Conditioning
+
+Partial implementation only: `ConditionalVAE` supports class labels. Guidance and text conditioning are roadmap items.
+
 - Class label conditioning
 - Classifier guidance
 - Classifier-free guidance (CFG)
@@ -160,13 +180,10 @@ make train-smoke
 
 ## 📈 Evaluation Metrics
 
-- **FID (Fréchet Inception Distance)**: Distribution similarity
-- **Inception Score**: Sample quality and diversity
-- **Precision/Recall**: Mode coverage vs quality
-- **LPIPS**: Perceptual similarity
-- **PSNR/SSIM**: Reconstruction quality
-- **Training curves**: Loss, gradient norms, GPU metrics
-- **Sampling latency**: Generation speed benchmarks
+- **PSNR/SSIM**: Implemented for generated/reference image directories matched by filename
+- **Training curves**: Training writes JSONL loss metrics to `metrics.jsonl`
+- **FID, Inception Score, LPIPS, precision/recall**: Roadmap metrics requiring additional feature backends
+- **Sampling latency**: Roadmap benchmark surface
 
 ## 🔬 Research Extensions
 
@@ -190,9 +207,10 @@ generative-models-from-first-principles/
 │   ├── schedulers/   # Noise and LR schedules
 │   ├── trainers/     # Training loops
 │   ├── metrics/      # Evaluation metrics
+│   ├── reporting/    # Markdown report generation
 │   ├── callbacks/    # Training callbacks
 │   └── utils/        # Utilities
-├── scripts/          # Entry points (train, sample, evaluate)
+├── scripts/          # Entry points (train, sample, evaluate, report)
 ├── tests/            # Test suite
 ├── experiments/      # Experiment configs and results
 ├── notebooks/        # Analysis notebooks
@@ -200,11 +218,12 @@ generative-models-from-first-principles/
 └── report/           # Technical report
 ```
 
-## 📝 Configuration System
+## Configuration System
 
 The project uses Hydra for configuration management. All experiments are fully reproducible from saved configs.
 
 Example config override:
+
 ```bash
 python scripts/train.py \
     model=ddpm \
@@ -216,38 +235,28 @@ python scripts/train.py \
     experiment.name=ddpm_cifar10_large
 ```
 
-## 🎓 Learning Objectives
+## Learning Objectives
 
 By building this project, you'll deeply understand:
 
-1. **Mathematical Foundations**: ELBO, score functions, SDEs, ODEs, flow matching
+1. **Mathematical Foundations**: ELBO, diffusion noise schedules, and roadmap links to score functions, SDEs, ODEs, flow matching
 2. **Implementation Details**: Reparameterization trick, gradient penalties, noise schedules
 3. **Training Dynamics**: GAN instability, VAE posterior collapse, diffusion sampling tradeoffs
-4. **Engineering Practices**: Mixed precision, distributed training, profiling, reproducibility
+4. **Engineering Practices**: Mixed precision, checkpointing, config-driven training, logging, reproducibility
 5. **Evaluation**: Proper metric usage, ablation studies, benchmark methodology
 
-## 📚 Technical Report
+## Technical Report
 
-A comprehensive technical report accompanies the code, including:
+Technical report materials accompany the code. Implemented sections should be treated as current only where backed by runnable scripts and tests; broader items remain roadmap research notes:
 
 - Mathematical derivations from first principles
 - Connection between model families
-- Ablation studies and benchmark results
+- Ablation study and benchmark templates
 - Training stability analysis
 - Failure modes and debugging strategies
-- Extension to robotics and alternative backends
+- Roadmap extensions to robotics and alternative backends
 
-## 🤝 Contributing
-
-This is a research project. Contributions should:
-
-- Follow the existing code structure and style
-- Include unit tests for mathematical components
-- Include integration tests for training paths
-- Update documentation and report sections
-- Maintain reproducibility
-
-## 📖 Citation
+## Citation
 
 If you use this framework in your research, please cite:
 
@@ -260,17 +269,18 @@ If you use this framework in your research, please cite:
 }
 ```
 
-## 📄 License
+## License
 
 MIT License - See LICENSE file for details
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 Built with PyTorch, Hydra, and inspiration from:
+
 - Ho et al. "Denoising Diffusion Probabilistic Models" (2020)
 - Song et al. "Score-Based Generative Modeling through SDEs" (2021)
 - Lipman et al. "Flow Matching for Generative Modeling" (2023)
-- Kingma & Welling "Auto-Encoding Variational Bayes" (2013)
+- Kingma &amp; Welling "Auto-Encoding Variational Bayes" (2013)
 - Goodfellow et al. "Generative Adversarial Networks" (2014)
 
 ---

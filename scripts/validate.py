@@ -55,6 +55,15 @@ def check_imports():
         print("✓ Loss imports successful")
 
         _require_import(
+            "genlab.metrics",
+            ("evaluate_image_directories", "peak_signal_noise_ratio", "structural_similarity"),
+        )
+        print("✓ Metric imports successful")
+
+        _require_import("genlab.reporting", ("write_report",))
+        print("✓ Reporting imports successful")
+
+        _require_import(
             "genlab.schedulers",
             ("LinearSchedule", "CosineSchedule", "QuadraticSchedule", "SigmoidSchedule"),
         )
@@ -171,6 +180,7 @@ def check_configs():
         "sampler/ddim.yaml",
         "scheduler/linear.yaml",
         "scheduler/cosine.yaml",
+        "logger/file.yaml",
     ]
 
     all_exist = True
@@ -192,6 +202,8 @@ def check_scripts():
     scripts = [
         "scripts/train.py",
         "scripts/sample.py",
+        "scripts/evaluate.py",
+        "scripts/report.py",
     ]
 
     all_exist = True

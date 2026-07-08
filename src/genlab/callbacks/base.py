@@ -27,3 +27,6 @@ class BaseCallback:
     def on_batch_end(self, trainer, batch, step: int) -> None:
         """Called at the end of each batch."""
         pass
+
+    def on_checkpoint_load(self, trainer, metadata: dict) -> None:
+        pass
