@@ -1,12 +1,32 @@
-# Generative Models from First Principles
+# GenLab: Generative Models from First Principles
 
-A research-grade generative modeling framework currently covering autoencoders, variational autoencoders, diffusion training/sampling, checkpointed training, image-directory evaluation, and reporting. GANs, score matching, SDEs, flow matching, and broader conditioning are roadmap areas rather than completed implementations.
+A compact PyTorch research framework for training and evaluating generative models from first principles. The current runnable surface covers autoencoders, variational autoencoders, DDPM/DDIM diffusion workflows, checkpointed training, image-directory evaluation, and Markdown reporting. GANs, score matching, SDEs, flow matching, and broader conditioning are roadmap areas rather than completed implementations.
 
 ## Project Goals
 
 This is not "implement DDPM." This is a miniature research framework for generative modeling: part educational lab, part reproducibility engine, part benchmark suite, and part extensible systems project.
 
-**Core principle:** Every model family shares the same infrastructure—datasets, configs, trainers, metrics, logging, checkpointing, sampling, visualization, evaluation, and reporting.
+**Core principle:** implemented model families should share the same infrastructure: datasets, Hydra configs, trainers, metrics, file logging, checkpointing, sampling, evaluation, and reporting.
+
+## Current Status
+
+What works today:
+
+- Hydra-driven training for AE, VAE, and DDPM configs
+- Dataset modules for toy 2D data, MNIST, and CIFAR-10
+- DDPM training with linear/cosine scheduler configs and DDPM/DDIM sampling
+- File-backed training logs, JSONL metrics, and resumable checkpoints
+- `best.pt`, `latest.pt`, `last.pt`, and numbered checkpoint outputs
+- Image-directory evaluation with PSNR and SSIM, matched by filename
+- Markdown experiment reports generated from metrics JSON
+- Unit, integration, smoke, lint, type-check, and package-build validation
+
+Roadmap or partial:
+
+- Denoising and sparse autoencoder classes exist, but first-class configs/docs focus on AE/VAE/DDPM
+- Conditional VAE supports class labels; guidance and text conditioning are roadmap
+- FID, Inception Score, LPIPS, precision/recall, GANs, SDEs, and flow matching are not implemented in this version
+- MLX is packaged as an optional dependency target only; the runtime backend is PyTorch
 
 ## Architecture
 
@@ -15,10 +35,10 @@ The framework is organized around clean abstractions:
 - **Datasets**: Toy 2D, MNIST, CIFAR-10 with normalization and transforms
 - **Models**: AE, DAE, Sparse AE, VAE, β-VAE, Conditional VAE, DDPM, UNet
 - **Losses**: Reconstruction, ELBO, diffusion
-- **Schedulers**: Optimization schedules and generative noise schedules
+- **Schedulers**: Linear and cosine generative noise schedules
 - **Samplers**: DDPM and DDIM
 - **Trainers**: Single-process CPU/GPU training, mixed precision, gradient accumulation
-- **Metrics**: PSNR and SSIM for generated/reference image directories
+- **Metrics**: PSNR and SSIM for generated/reference image directories matched by filename
 - **Callbacks**: Checkpointing, EMA, sample generation
 
 ## Quick Start
@@ -42,7 +62,7 @@ make install-mlx
 ### Training Examples
 
 ```bash
-# Train vanilla autoencoder on MNIST
+# Train a vanilla autoencoder on MNIST
 python scripts/train.py model=ae dataset=mnist
 
 # Train VAE with custom latent dimension
@@ -57,6 +77,8 @@ python scripts/train.py model=ddpm dataset=cifar10 \
     optimizer.lr=0.0002 \
     project.seed=42
 ```
+
+Training writes the resolved config, `train.log`, JSONL metrics, checkpoints, and callback samples under Hydra's run directory.
 
 ### Sampling
 
@@ -90,6 +112,8 @@ python scripts/report.py \
     --metrics outputs/runs/ddpm_cifar10_baseline/metrics.json \
     --output outputs/runs/ddpm_cifar10_baseline/report.md
 ```
+
+`evaluate.py` expects generated and reference images to share filenames. Use `python scripts/evaluate.py --help` and `python scripts/report.py --help` for the exact CLI surface.
 
 ## Model Families
 
@@ -130,7 +154,7 @@ Roadmap; not implemented in this version.
 
 - DDPM (ε, x₀, and v prediction)
 - DDIM sampling
-- Multiple noise schedules (linear, cosine, quadratic, sigmoid)
+- Linear and cosine DDPM noise schedules
 - UNet backbone with attention
 - EMA training
 
@@ -162,7 +186,7 @@ Partial implementation only: `ConditionalVAE` supports class labels. Guidance an
 - Classifier-free guidance (CFG)
 - Cross-attention for text conditioning (prototype)
 
-## 🧪 Testing
+## Testing And Verification
 
 ```bash
 # Run all tests
@@ -176,16 +200,23 @@ make test-math          # Mathematical correctness tests
 
 # Run smoke training
 make train-smoke
+
+# Lint, type-check, and package build
+make lint
+make type-check
+python -m build
 ```
 
-## 📈 Evaluation Metrics
+The last verified push passed `pytest`, `ruff`, `mypy`, `python -m build`, and a tiny manual evaluate-to-report CLI flow.
+
+## Evaluation Metrics
 
 - **PSNR/SSIM**: Implemented for generated/reference image directories matched by filename
 - **Training curves**: Training writes JSONL loss metrics to `metrics.jsonl`
 - **FID, Inception Score, LPIPS, precision/recall**: Roadmap metrics requiring additional feature backends
 - **Sampling latency**: Roadmap benchmark surface
 
-## 🔬 Research Extensions
+## Research Extensions
 
 - Adaptive noise schedules
 - Learned variance for diffusion
@@ -194,10 +225,10 @@ make train-smoke
 - Robotics world models (trajectory generation)
 - MLX backend for Apple Silicon
 
-## 📁 Project Structure
+## Project Structure
 
 ```
-generative-models-from-first-principles/
+Stable-Diffusion-From-Scratch/
 ├── configs/          # Hydra configuration files
 ├── src/genlab/       # Main package
 │   ├── data/         # Dataset modules
@@ -240,8 +271,8 @@ python scripts/train.py \
 By building this project, you'll deeply understand:
 
 1. **Mathematical Foundations**: ELBO, diffusion noise schedules, and roadmap links to score functions, SDEs, ODEs, flow matching
-2. **Implementation Details**: Reparameterization trick, gradient penalties, noise schedules
-3. **Training Dynamics**: GAN instability, VAE posterior collapse, diffusion sampling tradeoffs
+2. **Implementation Details**: Reparameterization trick, autoencoding losses, noise schedules
+3. **Training Dynamics**: VAE posterior collapse, diffusion sampling tradeoffs, checkpoint/resume behavior
 4. **Engineering Practices**: Mixed precision, checkpointing, config-driven training, logging, reproducibility
 5. **Evaluation**: Proper metric usage, ablation studies, benchmark methodology
 
@@ -263,9 +294,9 @@ If you use this framework in your research, please cite:
 ```bibtex
 @misc{genlab2024,
   title={Generative Models from First Principles: A Unified Research Framework},
-  author={Research Team},
-  year={2024},
-  howpublished={\url{https://github.com/example/generative-models-from-first-principles}}
+  author={Moses Lua},
+  year={2026},
+  howpublished={\url{https://github.com/moseslua/Stable-Diffusion-From-Scratch}}
 }
 ```
 
@@ -285,7 +316,7 @@ Built with PyTorch, Hydra, and inspiration from:
 
 ---
 
-**Status**: 🚧 Active Development
+**Status**: Active development
 
 **Version**: 0.1.0
 
