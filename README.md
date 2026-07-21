@@ -4,7 +4,7 @@ A compact PyTorch research framework for training and evaluating generative mode
 
 ## Project Goals
 
-This is not "implement DDPM." This is a miniature research framework for generative modeling: part educational lab, part reproducibility engine, part benchmark suite, and part extensible systems project.
+This is a miniature research framework for generative modeling: part educational lab, part reproducibility engine, part benchmark suite, and part extensible systems project.
 
 **Core principle:** implemented model families should share the same infrastructure: datasets, Hydra configs, trainers, metrics, file logging, checkpointing, sampling, evaluation, and reporting.
 
